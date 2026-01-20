@@ -1,0 +1,162 @@
+// Employee Management Platform Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enum for user roles
+enum UserRole {
+  OWNER
+  TEAM_LEAD
+  EMPLOYEE
+}
+
+// Enum for leave status
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Enum for holiday types
+enum HolidayType {
+  REGULAR
+  RESTRICTED
+}
+
+// Main User model
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      UserRole @default(EMPLOYEE)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  profile       EmployeeProfile?
+  attendances   Attendance[]
+  leaveRequests LeaveRequest[]
+  managedLeaves LeaveRequest[] @relation("Approver")
+  salaryRecords SalaryRecord[]
+  teamMembers   User[]         @relation("TeamLeadRelation", references: [id])
+  teamLead      User?          @relation("TeamLeadRelation", fields: [teamLeadId], references: [id])
+  
+  teamLeadId String?
+
+  @@map("users")
+}
+
+// Employee Profile with additional details
+model EmployeeProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  dateOfBirth     DateTime?
+  phoneNumber     String?
+  address         String?
+  emergencyContact String?
+  bloodGroup      String?
+  joiningDate     DateTime @default(now())
+  department      String?
+  designation     String?
+  managerId       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  user    User  @relation(fields: [userId], references: [id])
+  manager User? @relation("ManagerRelation", fields: [managerId], references: [id])
+  reports User[] @relation("ManagerRelation")
+
+  @@map("employee_profiles")
+}
+
+// Attendance records
+model Attendance {
+  id        String   @id @default(uuid())
+  userId    String
+  date      DateTime
+  inTime    DateTime?
+  outTime   DateTime?
+  status    String   @default("PRESENT") // PRESENT, ABSENT, LEAVE, HOLIDAY
+  hoursWorked Float?  @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date])
+  @@map("attendance")
+}
+
+// Leave requests
+model LeaveRequest {
+  id          String      @id @default(uuid())
+  userId      String
+  approverId  String?
+  leaveType   String      // CASUAL, SICK, EARNED, MATERNITY, etc.
+  startDate   DateTime
+  endDate     DateTime
+  reason      String
+  status      LeaveStatus @default(PENDING)
+  approvedAt  DateTime?
+  rejectedAt  DateTime?
+  rejectionReason String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relations
+  user     User @relation(fields: [userId], references: [id])
+  approver User? @relation("Approver", fields: [approverId], references: [id])
+
+  @@map("leave_requests")
+}
+
+// Holiday calendar
+model Holiday {
+  id          String      @id @default(uuid())
+  name        String
+  date        DateTime
+  type        HolidayType @default(REGULAR)
+  description String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([date])
+  @@map("holidays")
+}
+
+// Salary records
+model SalaryRecord {
+  id              String   @id @default(uuid())
+  userId          String
+  month           Int      // 1-12
+  year            Int
+  basicSalary     Float
+  allowances      Float    @default(0)
+  deductions      Float    @default(0)
+  bonus           Float    @default(0)
+  totalWorkingDays Int     @default(0)
+  presentDays     Int      @default(0)
+  leaveDays       Int      @default(0)
+  netSalary       Float
+  status          String   @default("GENERATED") // GENERATED, PAID
+  paidAt          DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, month, year])
+  @@map("salary_records")
+}
